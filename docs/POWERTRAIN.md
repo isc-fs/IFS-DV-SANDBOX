@@ -41,7 +41,8 @@ Mock scenarios only.
 In the two-motor modes (2, 2b and 3) **speed control is the throttle only,
 in `[-0.2, 1]`**: positive drives, negative is regen. Below -0.2 it is
 clipped (the regen limit). Regen fades out below 2 m/s, so the car rolls the
-last bit to a stop. With `ediff:=true` the regen is split between the wheels
+last bit to a stop. The fade is the car's (the mock sim applies it), so it is
+the same whether the `powertrain` node or your own `/motor_command` asks for regen. With `ediff:=true` the regen is split between the wheels
 like the drive torque.
 
 **`brake` is the emergency brake**, not for driving. Any `brake > 0` cuts
@@ -58,6 +59,23 @@ self.pub.publish(ControlCommand(throttle=throttle, steering=-float(steering), br
 
 Regen brakes gently (about 1.6 m/s² plus drag on the mock), so start
 slowing down early: limit how fast your target speed can drop before a corner.
+
+### Example: `control_twomotor`
+
+A complete controller that does exactly this, to read and copy:
+[`sandbox_pipeline/control_twomotor.py`](../ros2_ws/src/sandbox_pipeline/sandbox_pipeline/control_twomotor.py).
+Same steering as the baseline, plus a speed profile that looks along the
+path and only goes as fast as regen can still slow it down for every bend
+ahead. Throttle only, `brake` stays 0.
+
+```bash
+sb-launch sim:=mock powertrain:=true control:=control_twomotor
+sb-score --powertrain regen control:=control_twomotor --scenario mock-all
+```
+
+Tune it live: `ros2 param set /control v_max 6.0` (straights),
+`a_lat` (how hard into the bends), `a_dec` (the regen braking it plans with).
+Without `powertrain:=true` it warns: negative throttle is ignored there.
 
 ## Granular control: `/motor_command`
 
@@ -98,7 +116,7 @@ your own: a yaw-rate controller, regen on corner entry, per-wheel traction
 limits...
 
 The maths of the built-in e-diff is also available as a function:
-`sandbox_tools.powertrain.split_torque(throttle, brake, steering, speed, ediff=True)`.
+`sandbox_tools.powertrain.split_torque(throttle, brake, steering, ediff=True)`.
 
 ## Things that go wrong (and what tells you)
 
@@ -115,6 +133,13 @@ The maths of the built-in e-diff is also available as a function:
 
 ## The mock sim's model, and numbers to confirm
 
+**The mock has unlimited grip**: tyres never slide or spin. So it can teach
+the interface, regen-only braking and the speed planning it forces on you,
+but **the e-diff and torque vectoring can't make you faster on it yet**: in
+a real car they matter because the inner rear wheel loses load and grip in a
+bend, and the mock doesn't model that. A grip model is planned once the
+car's real parameters are known.
+
 Each motor pushes its own wheel, so a torque difference turns the car (a yaw
 moment, damped by the tyres). `/motor_rpm_left` and `/motor_rpm_right` show
 the wheel speeds: the inner wheel runs slower in a turn.
@@ -128,7 +153,7 @@ the car. They are parameters, so check them against the real car:
 | Car mass | `mass` on `/mock_sim` | 230 kg |
 | Yaw inertia | `yaw_inertia` on `/mock_sim` | 110 kg m² |
 | Yaw damping | `yaw_damping_tau` on `/mock_sim` | 0.15 s |
-| Regen fade-out speed | `regen_fade_speed` on `/powertrain` | 2 m/s |
+| Regen fade-out speed | `regen_fade_speed` on `/mock_sim` | 2 m/s |
 | Regen limit | `REGEN_LIMIT` in `sandbox_tools/powertrain.py` | 20 % (team spec) |
 
 On the baseline control, regen and the e-diff change the lap time by only
