@@ -53,3 +53,22 @@ def test_ediff_factors_match_geometry():
     l, r = ediff_factors(d, 1.627, 1.2)
     radius = 1.627 / math.tan(d)
     assert math.isclose(r / l, (radius + 0.6) / (radius - 0.6))
+
+
+def test_negative_throttle_is_regen():
+    left, right = split_torque(-0.2, 0.0, 0.0, 10.0)
+    assert math.isclose(left, -0.2) and math.isclose(right, -0.2)
+
+
+def test_negative_throttle_clipped_at_regen_limit():
+    assert split_torque(-1.0, 0.0, 0.0, 10.0) == split_torque(-0.2, 0.0, 0.0, 10.0)
+
+
+def test_negative_throttle_fades_at_low_speed():
+    assert split_torque(-0.2, 0.0, 0.0, 0.0) == (0.0, 0.0)
+    assert math.isclose(split_torque(-0.2, 0.0, 0.0, 1.0)[0], -0.1)
+
+
+def test_negative_throttle_ediff_less_regen_on_inner_wheel():
+    left, right = split_torque(-0.1, 0.0, 1.0, 10.0)        # right turn: right is inner
+    assert -0.1 < right < 0.0 and left < -0.1
