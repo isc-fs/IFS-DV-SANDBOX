@@ -8,24 +8,18 @@ def test_straight_throttle_is_equal():
 
 
 def test_regen_is_20_percent_of_forward_power():
-    left, right = split_torque(0.0, 1.0, 0.0, 10.0)
-    assert math.isclose(left, -0.2) and math.isclose(right, -0.2)
     assert REGEN_LIMIT == 0.2
 
 
 def test_regen_never_exceeds_limit_even_in_a_turn():
     for steer in (-1.0, 0.0, 1.0):
-        for t in split_torque(0.0, 1.0, steer, 10.0):
+        for t in split_torque(-1.0, 0.0, steer, 10.0):
             assert -0.2 - 1e-9 <= t <= 0.0
 
 
-def test_regen_fades_at_low_speed():
-    assert split_torque(0.0, 1.0, 0.0, 0.0) == (0.0, 0.0)
-    assert math.isclose(split_torque(0.0, 1.0, 0.0, 1.0)[0], -0.1)
-
-
-def test_brake_cancels_throttle():
-    assert split_torque(1.0, 0.5, 0.0, 10.0)[0] < 0.0
+def test_emergency_brake_cuts_the_motors():
+    for thr in (-0.2, 0.0, 1.0):
+        assert split_torque(thr, 0.5, 0.3, 10.0) == (0.0, 0.0)
 
 
 def test_ediff_right_turn_gives_less_torque_to_right_wheel():

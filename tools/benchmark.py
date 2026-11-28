@@ -50,6 +50,9 @@ GROUPS = {
     "ifssim-all": ["ifssim-A", "ifssim-B"],   # not C: in IFSSIM that track runs into a tyre wall
 }
 
+# Two-motor powertrain variants for --powertrain (launch args + leaderboard tag).
+PT_VARIANTS = {"default": [], "regen": ["powertrain:=true"], "ediff": ["powertrain:=true", "ediff:=true"]}
+
 # "Realistic" ground-truth perception used by --gt-noise (Level 2).
 GT_NOISE = {"position_noise": 0.10, "miss_rate": 0.20, "swap_rate": 0.05}
 
@@ -212,6 +215,9 @@ def main():
                     help="(heads) with --real on a bag scenario: save the real pipeline's outputs as the reference")
     ap.add_argument("--foxglove", action=argparse.BooleanOptionalAction, default=True,
                     help="start the Foxglove bridge (ws://localhost:8765) to watch the run (default: on)")
+    ap.add_argument("--powertrain", choices=[*PT_VARIANTS, "all"],
+                    help="two-motor variant: default (as before), regen (powertrain:=true), "
+                         "ediff (+ e-diff), or all three one after the other")
     ap.add_argument("--list", action="store_true")
     a = ap.parse_args()
 
@@ -237,18 +243,31 @@ def main():
     # Opt-in two-motor powertrain: stored in the run, so that runs that only differ
     # in regen / e-diff are different runs in the leaderboard.
     flags = dict(arg.partition(":=")[::2] for arg in a.stage_args)
-    if flags.get("ediff") == "true" and flags.get("powertrain") != "true":
-        sys.exit("ediff:=true needs powertrain:=true")
-    if flags.get("powertrain") == "true" and any(SCENARIOS[n]["sim"] != "mock" for n in names):
-        sys.exit("powertrain:=true only works on the mock scenarios: IFSSIM has one drivetrain")
-    if flags.get("powertrain") == "true":
-        config["powertrain"] = "ediff" if flags.get("ediff") == "true" else "regen"
+    if a.powertrain:
+        if "powertrain" in flags or "ediff" in flags:
+            sys.exit("use either --powertrain or powertrain:=/ediff:=, not both")
+        variants = list(PT_VARIANTS) if a.powertrain == "all" else [a.powertrain]
+    else:
+        variants = [None]
+    runs = []    # (stage_args, config) for each powertrain variant
+    for v in variants:
+        args = a.stage_args + (PT_VARIANTS[v] if v else [])
+        f = dict(arg.partition(":=")[::2] for arg in args)
+        if f.get("ediff") == "true" and f.get("powertrain") != "true":
+            sys.exit("ediff:=true needs powertrain:=true")
+        if f.get("powertrain") == "true" and any(SCENARIOS[n]["sim"] != "mock" for n in names):
+            sys.exit("powertrain:=true only works on the mock scenarios: IFSSIM has one drivetrain")
+        cfg = dict(config)
+        if f.get("powertrain") == "true":
+            cfg["powertrain"] = "ediff" if f.get("ediff") == "true" else "regen"
+        runs.append((args, cfg))
     if a.real:
-        config = {s: "real" for s in STAGES}
+        runs = [(a.stage_args, {s: "real" for s in STAGES})]
     if a.gt_noise:
         if config["perception"] != "gt":
             sys.exit("--gt-noise only makes sense with perception:=gt")
-        config["perception"] = "gt-noisy"
+        for _, cfg in runs:
+            cfg["perception"] = "gt-noisy"
     params_file = None
     if a.gt_noise:
         params_file = os.path.join(tempfile.gettempdir(), "gt_noise.yaml")
@@ -257,17 +276,17 @@ def main():
             for k, v in GT_NOISE.items():
                 f.write(f"    {k}: {v}\n")
 
-    for n in names:
+    for (stage_args, config), n in ((r, n) for r in runs for n in names):
         if SCENARIOS[n]["sim"] == "bag":
             cfg = dict(config)
             if not a.real:   # open loop: planning/control can't run; SLAM only if you ask for it
                 cfg["planning"] = cfg["control"] = "off"
-                if not any(arg.startswith("slam:=") for arg in a.stage_args):
+                if not any(arg.startswith("slam:=") for arg in stage_args):
                     cfg["slam"] = "off"
-            res = run_bag(n, a.label, a.stage_args, cfg, a.real, a.record_reference)
+            res = run_bag(n, a.label, stage_args, cfg, a.real, a.record_reference)
             print(f"--> {n}: {res['status']}, perception {res['perception']['score']}")
             continue
-        res = run_scenario(n, a.label, a.stage_args, config, a.laps, params_file, a.real, a.foxglove)
+        res = run_scenario(n, a.label, stage_args, config, a.laps, params_file, a.real, a.foxglove)
         print(f"--> {n}: {res['status']}, time {res['time_s']}, cones hit {res['cones_hit']}")
 
     subprocess.run([sys.executable, os.path.join(ROOT, "tools", "leaderboard.py"),

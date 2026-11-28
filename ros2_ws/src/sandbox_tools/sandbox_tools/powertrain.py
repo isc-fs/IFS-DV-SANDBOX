@@ -45,15 +45,15 @@ def split_torque(throttle: float, brake: float, steering: float, speed: float, *
                  ) -> tuple[float, float]:
     """ControlCommand-style inputs -> (left, right) motor torque.
 
-    throttle [-0.2, 1]: negative = regen, so one signed number drives and brakes
-    (leave brake at 0). brake [0,1] also asks for regen (-0.2 * brake) and cancels
-    the throttle. steering [-1,1] (+ = RIGHT, like /control_command), speed in m/s (>= 0).
+    throttle [-0.2, 1]: the only speed control. Positive drives, negative is regen.
+    brake [0,1] is the EMERGENCY brake: any brake cuts both motors (the car's brake
+    does the stopping), it is not for normal driving. steering [-1,1] (+ = RIGHT, like /control_command), speed in m/s (>= 0).
     Regen fades out below `regen_fade_speed` (a slow motor has no back-EMF to harvest).
     """
     throttle, brake = clip(throttle, -REGEN_LIMIT, 1.0), clip(brake, 0.0, 1.0)
     fade = clip(speed / regen_fade_speed, 0.0, 1.0)
     if brake > 0.0:
-        base = -REGEN_LIMIT * brake * fade
+        base = 0.0                      # emergency: motors off, the brake stops the car
     elif throttle < 0.0:
         base = throttle * fade
     else:
