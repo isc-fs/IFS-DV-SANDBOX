@@ -22,7 +22,7 @@ Step-by-step guide with examples: [POWERTRAIN.md](POWERTRAIN.md). Reference:
 The car has two rear motors, one per wheel. You can stay with `/control_command` (easy) or take over the motors (full):
 
 - **Default: off.** Publish `/control_command` and the car behaves as it always did (throttle, friction brake, no regen). Nothing changes unless you opt in.
-- **`sb-launch powertrain:=true`.** The `powertrain` node turns `/control_command` into `/motor_command`: `brake` gives regen first (max 20 % of forward torque, faded out below 2 m/s), with equal torque on both motors.
+- **`sb-launch powertrain:=true`.** The `powertrain` node turns `/control_command` into `/motor_command`: `brake` gives regen first (max 20 % of forward torque, faded out below 2 m/s), with equal torque on both motors. Throttle can also be negative, down to -0.2: that is regen too, so you can drive with one signed throttle and `brake` = 0.
 - **`sb-launch powertrain:=true ediff:=true`.** Also the electronic differential: less torque to the inner wheel in a turn, more to the outer one (the sum stays the same). Switch it at runtime with `ros2 param set /powertrain ediff true`. `ediff:=true` alone is an error.
 - **Full control.** Leave the node off and publish `/motor_command` yourself, for your own torque vectoring and regen strategy. You still publish `/control_command` for steering and the friction brake.
 - **Pitfalls of full control** (each one prints a warning, or an error at launch, so none is silent):

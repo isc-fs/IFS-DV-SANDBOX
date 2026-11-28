@@ -211,7 +211,8 @@ class MockSim(Node):
                 self.get_logger().warning(
                     f"/motor_command ({', '.join(who)}) sets the motor torque: the throttle in "
                     "/control_command is ignored. Steering and brake still come from it.")
-        if not (TORQUE_MIN <= t_left <= TORQUE_MAX and TORQUE_MIN <= t_right <= TORQUE_MAX):
+        eps = 1e-6   # /motor_command is float32: -0.2 arrives as -0.20000000298
+        if not (TORQUE_MIN - eps <= t_left <= TORQUE_MAX + eps and TORQUE_MIN - eps <= t_right <= TORQUE_MAX + eps):
             self.warn_once("clip", f"motor torque out of range (left {t_left:.2f}, right {t_right:.2f}): "
                            f"clipped to [{TORQUE_MIN}, {TORQUE_MAX}].")
         t_left = float(np.clip(t_left, TORQUE_MIN, TORQUE_MAX))

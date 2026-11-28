@@ -25,6 +25,23 @@ The same flags work in the benchmark: `sb-score powertrain:=true`,
 `+regen` / `+ediff` in the Control cell of the leaderboard, so they are
 separate rows from the default.
 
+## Accelerate and brake with one number (`powertrain:=true`)
+
+With `powertrain:=true` you can drive with **throttle in `[-0.2, 1]` and
+`brake` always 0**: positive throttle drives, negative throttle is regen.
+Below -0.2 it is clipped (the regen limit). Regen fades out below 2 m/s, so
+the car rolls the last bit to a stop. With `ediff:=true` the regen is split
+between the wheels like the drive torque.
+
+```python
+u = kp * (v_target - speed)            # + accelerate, - decelerate
+throttle = max(-0.2, min(1.0, u))
+self.pub.publish(ControlCommand(throttle=throttle, steering=-float(steering), brake=0.0))
+```
+
+Regen brakes gently (about 1.6 m/s² plus drag on the mock), so start
+slowing down early: limit how fast your target speed can drop before a corner.
+
 ## Granular control: `/motor_command`
 
 `sandbox_msgs/MotorCommand`: `left` and `right`, normalised to the motor's
