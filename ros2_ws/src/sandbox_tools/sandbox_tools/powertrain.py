@@ -39,25 +39,27 @@ def ediff_factors(steer_left: float, wheelbase: float, track: float) -> tuple[fl
     return 1.0 - k, 1.0 + k     # left turn: left is the inner wheel -> less torque
 
 
-def split_torque(throttle: float, brake: float, steering: float, speed: float, *,
+def regen_fade(torque: float, speed: float, fade_speed: float = 2.0) -> float:
+    """What the motor really gives: regen (torque < 0) fades out linearly below
+    `fade_speed` m/s (a slow motor has no back-EMF to harvest). Drive torque is unchanged.
+    The car (the mock sim) applies this, whoever asks for the torque."""
+    if torque >= 0.0:
+        return torque
+    return torque * clip(speed / fade_speed, 0.0, 1.0)
+
+
+def split_torque(throttle: float, brake: float, steering: float, *,
                  ediff: bool = True, wheelbase: float = 1.627, track: float = 1.2,
-                 max_steer: float = math.radians(22.4), regen_fade_speed: float = 2.0
-                 ) -> tuple[float, float]:
+                 max_steer: float = math.radians(22.4)) -> tuple[float, float]:
     """ControlCommand-style inputs -> (left, right) motor torque.
 
     throttle [-0.2, 1]: the only speed control. Positive drives, negative is regen.
     brake [0,1] is the EMERGENCY brake: any brake cuts both motors (the car's brake
-    does the stopping), it is not for normal driving. steering [-1,1] (+ = RIGHT, like /control_command), speed in m/s (>= 0).
-    Regen fades out below `regen_fade_speed` (a slow motor has no back-EMF to harvest).
+    does the stopping), it is not for normal driving. steering [-1,1] (+ = RIGHT,
+    like /control_command). The low-speed regen fade-out is the car's (regen_fade).
     """
     throttle, brake = clip(throttle, -REGEN_LIMIT, 1.0), clip(brake, 0.0, 1.0)
-    fade = clip(speed / regen_fade_speed, 0.0, 1.0)
-    if brake > 0.0:
-        base = 0.0                      # emergency: motors off, the brake stops the car
-    elif throttle < 0.0:
-        base = throttle * fade
-    else:
-        base = throttle
+    base = 0.0 if brake > 0.0 else throttle   # emergency brake: motors off
     left_f, right_f = 1.0, 1.0
     if ediff:
         left_f, right_f = ediff_factors(-clip(steering, -1.0, 1.0) * max_steer, wheelbase, track)

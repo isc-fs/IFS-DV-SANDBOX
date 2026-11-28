@@ -24,6 +24,8 @@ setup(
             "slam_baseline = sandbox_pipeline.slam_baseline:main",
             "planning_baseline = sandbox_pipeline.planning_baseline:main",
             "control_baseline = sandbox_pipeline.control_baseline:main",
+            # Two rear motors: regen-only braking (control:=control_twomotor powertrain:=true)
+            "control_twomotor = sandbox_pipeline.control_twomotor:main",
             # The real pipeline's code on the sandbox topics (perception:=ifs09)
             "perception_ifs09 = sandbox_pipeline.perception_ifs09:main",
         ],
