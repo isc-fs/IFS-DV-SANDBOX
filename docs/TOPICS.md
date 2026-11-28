@@ -21,15 +21,15 @@ Step-by-step guide with examples: [POWERTRAIN.md](POWERTRAIN.md). Reference:
 
 The car has two rear motors, one per wheel. You can stay with `/control_command` (easy) or take over the motors (full):
 
-- **Default: off.** Publish `/control_command` and the car behaves as it always did (throttle, friction brake, no regen). Nothing changes unless you opt in.
-- **`sb-launch powertrain:=true`.** The `powertrain` node turns `/control_command` into `/motor_command`: `brake` gives regen first (max 20 % of forward torque, faded out below 2 m/s), with equal torque on both motors. Throttle can also be negative, down to -0.2: that is regen too, so you can drive with one signed throttle and `brake` = 0.
+- **Default: off.** Publish `/control_command` and the car behaves as it always did (throttle `[0, 1]`, brake, no regen). Nothing changes unless you opt in.
+- **`sb-launch powertrain:=true`.** The `powertrain` node turns `/control_command` into `/motor_command`: equal torque on both motors, throttle `[-0.2, 1]` where negative is regen (max 20 % of forward torque, faded out below 2 m/s). In the two-motor modes `brake` is the **emergency brake only**: it cuts the motors and the mock warns. Leave it at 0 and slow down with negative throttle.
 - **`sb-launch powertrain:=true ediff:=true`.** Also the electronic differential: less torque to the inner wheel in a turn, more to the outer one (the sum stays the same). Switch it at runtime with `ros2 param set /powertrain ediff true`. `ediff:=true` alone is an error.
-- **Full control.** Leave the node off and publish `/motor_command` yourself, for your own torque vectoring and regen strategy. You still publish `/control_command` for steering and the friction brake.
+- **Full control.** Leave the node off and publish `/motor_command` yourself, for your own torque vectoring and regen strategy. You still publish `/control_command` for steering (and the emergency brake).
 - **Pitfalls of full control** (each one prints a warning, or an error at launch, so none is silent):
   - Don't run `powertrain:=true` and your own `/motor_command` publisher together: they fight over the topic. The powertrain node warns when it sees a second publisher.
   - Torque outside `[-0.2, 1]` is clipped (regen is capped at 20 %).
   - If `/motor_command` stops for more than 0.5 s, the mock falls back to the `/control_command` throttle on both motors, with no regen.
-  - While your `/motor_command` arrives, the `throttle` in `/control_command` is ignored. Steering and the friction `brake` still come from it.
+  - While your `/motor_command` arrives, the `throttle` in `/control_command` is ignored. Steering and the emergency `brake` still come from it.
   - IFSSIM ignores `/motor_command`: `powertrain:=true` there is an error (also in `sb-score`), and publishing your own makes the monitor warn.
   - Minimal example: add `self.pub_motor = self.create_publisher(MotorCommand, contract.MOTOR_COMMAND, 10)` (`from sandbox_msgs.msg import MotorCommand`) and call `self.pub_motor.publish(MotorCommand(left=0.6, right=0.4))` next to the `ControlCommand` in `tick()`.
 - `sandbox_tools.powertrain.split_torque` is the same maths as a plain function, if you want to reuse it.

@@ -5,12 +5,12 @@
   out: /motor_command     sandbox_msgs/MotorCommand   left / right torque, [-0.2, 1]
 
 Off by default: the car drives with /control_command alone, as always. Opt in:
-  sb-launch powertrain:=true               # brake -> regen (max 20 % of the forward torque)
+  sb-launch powertrain:=true               # throttle [-0.2, 1]: negative = regen (max 20 %)
   sb-launch powertrain:=true ediff:=true   # + electronic differential between the wheels
   ros2 param set /powertrain ediff true    # or switch it while running
 
 To command each motor yourself, leave this node off and publish /motor_command
-(plus /control_command for steering and the friction brake): your own torque
+(plus /control_command for steering; its brake is the emergency brake): your own torque
 vectoring, your own regen.
 """
 from __future__ import annotations

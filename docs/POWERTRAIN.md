@@ -12,26 +12,43 @@ It only works on the mock sim (`sim:=mock`). IFSSIM has one drivetrain.
 
 | | What you run | What you publish | What you get |
 |---|---|---|---|
-| **1. As before** (default) | `sb-launch sim:=mock` | `/control_command` | Throttle on both motors, friction brake, no regen |
-| **2. Simple two-motor mode** | `sb-launch sim:=mock powertrain:=true` | `/control_command` | The `powertrain` node splits it into the two motors. `brake` gives regen first (max 20 % of forward torque, fades out below 2 m/s) |
-| **2b. + electronic differential** | `sb-launch sim:=mock powertrain:=true ediff:=true` | `/control_command` | Also less torque on the inner wheel in a turn and more on the outer one (same total) |
+| **1. As before** (default) | `sb-launch sim:=mock` | `/control_command` | Throttle `[0, 1]` on both motors, `brake` slows the car, no regen. Exactly the old behaviour |
+| **2. Two motors, equal torque** | `sb-launch sim:=mock powertrain:=true` | `/control_command` | The `powertrain` node drives both motors with the same torque. Throttle `[-0.2, 1]`: negative is regen. Behaves like one motor with an open differential |
+| **2b. + electronic differential** | `sb-launch sim:=mock powertrain:=true ediff:=true` | `/control_command` | Same, plus less torque on the inner wheel in a turn and more on the outer one (same total) |
 | **3. Granular** | `sb-launch sim:=mock` | `/control_command` **and** `/motor_command` | You command each motor yourself |
 
 `ediff:=true` without `powertrain:=true` is an error. Change the e-diff while running:
 `ros2 param set /powertrain ediff true`.
 
-The same flags work in the benchmark: `sb-score powertrain:=true`,
-`sb-score powertrain:=true ediff:=true` (mock scenarios only). Runs get
-`+regen` / `+ediff` in the Control cell of the leaderboard, so they are
-separate rows from the default.
+**Your control code is the same in 2 and 2b**: only the torque split
+changes. That is how you compare one motor with two: run 2 (equal torque)
+and 2b (e-diff) with the same node.
 
-## Accelerate and brake with one number (`powertrain:=true`)
+### Test every variant at once
 
-With `powertrain:=true` you can drive with **throttle in `[-0.2, 1]` and
-`brake` always 0**: positive throttle drives, negative throttle is regen.
-Below -0.2 it is clipped (the regen limit). Regen fades out below 2 m/s, so
-the car rolls the last bit to a stop. With `ediff:=true` the regen is split
-between the wheels like the drive torque.
+```bash
+sb-score --powertrain all control:=alice_pipeline/control     # default, regen, ediff one after the other
+sb-score --powertrain ediff control:=alice_pipeline/control   # just one: default | regen | ediff
+sb-score --powertrain all --scenario mock-all                 # every variant on every mock track
+```
+
+`powertrain:=true` / `ediff:=true` work too. Runs get `+regen` / `+ediff`
+in the Control cell of the leaderboard, so the variants are separate rows.
+Mock scenarios only.
+
+## Accelerate and brake with throttle only
+
+In the two-motor modes (2, 2b and 3) **speed control is the throttle only,
+in `[-0.2, 1]`**: positive drives, negative is regen. Below -0.2 it is
+clipped (the regen limit). Regen fades out below 2 m/s, so the car rolls the
+last bit to a stop. With `ediff:=true` the regen is split between the wheels
+like the drive torque.
+
+**`brake` is the emergency brake**, not for driving. Any `brake > 0` cuts
+both motors and stops the car hard, and the mock warns
+`EMERGENCY brake ... use negative throttle`. Keep it for real emergencies
+(lost path, lost pose); a controller that uses it to slow down for corners
+is doing it wrong. Leave it at 0.
 
 ```python
 u = kp * (v_target - speed)            # + accelerate, - decelerate
@@ -53,7 +70,7 @@ maximum forward torque.
 -0.2  full regen   (regen is limited to 20 % of the forward torque)
 ```
 
-You still publish `/control_command`: **steering** and the friction
+You still publish `/control_command`: **steering** and the emergency
 **brake** come from it. While your `/motor_command` arrives, the `throttle`
 in `/control_command` is ignored.
 
@@ -94,6 +111,7 @@ The maths of the built-in e-diff is also available as a function:
 | `powertrain:=true` with `sim:=ifssim` (or `sb-score` on an IFSSIM scenario) | Error at launch |
 | Your own `/motor_command` on IFSSIM | Ignored. The monitor warns |
 | `ediff:=true` without `powertrain:=true` | Error at launch |
+| `brake > 0` in a two-motor mode | Emergency brake: motors cut, hard stop. The mock warns (every 5 s while it lasts) |
 
 ## The mock sim's model, and numbers to confirm
 
