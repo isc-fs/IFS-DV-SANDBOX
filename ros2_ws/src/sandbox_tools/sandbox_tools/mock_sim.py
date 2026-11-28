@@ -43,7 +43,7 @@ from sandbox_tools import contract
 from sandbox_tools.node_utils import run
 from sandbox_tools.geometry import quat_from_yaw
 from sandbox_tools.pointcloud import make_cloud
-from sandbox_tools.powertrain import TORQUE_MAX, TORQUE_MIN
+from sandbox_tools.powertrain import TORQUE_MAX, TORQUE_MIN, regen_fade
 
 COLOR_NAMES = {"yellow": FsCone.YELLOW, "blue": FsCone.BLUE,
                "big_orange": FsCone.ORANGE_BIG, "orange_big": FsCone.ORANGE_BIG,
@@ -102,6 +102,7 @@ class MockSim(Node):
         self.declare_parameter("mass", 230.0)            # kg
         self.declare_parameter("yaw_inertia", 110.0)     # kg m^2
         self.declare_parameter("track_width", 1.2)       # m, rear
+        self.declare_parameter("regen_fade_speed", 2.0)  # m/s, regen fades out below this (placeholder)
         self.declare_parameter("yaw_damping_tau", 0.15)  # s, how fast the tyres cancel the extra yaw rate
 
         track = self.get_parameter("track").value
@@ -224,6 +225,9 @@ class MockSim(Node):
                            f"clipped to [{TORQUE_MIN}, {TORQUE_MAX}].")
         t_left = float(np.clip(t_left, TORQUE_MIN, TORQUE_MAX))
         t_right = float(np.clip(t_right, TORQUE_MIN, TORQUE_MAX))
+        # The motors can't regen when slow: same for every mode (powertrain node or yours).
+        fade_speed = self.get_parameter("regen_fade_speed").value
+        t_left, t_right = regen_fade(t_left, self.v, fade_speed), regen_fade(t_right, self.v, fade_speed)
         torque = (t_left + t_right) / 2.0
         brake = 0.3 if stale else float(np.clip(self.cmd.brake, 0.0, 1.0))
         # The command is + = right, like IFSSIM. self.steer is + = left (y is left).

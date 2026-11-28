@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from sandbox_pipeline.control_baseline import ControlBaseline
+from sandbox_pipeline.control_twomotor import curvature, target_speed
 from sandbox_pipeline.perception_baseline import PerceptionBaseline
 
 
@@ -38,3 +39,32 @@ def test_slam_compose_inverse_round_trip():
     a, b = Pose2D(1.0, 2.0, 0.5), Pose2D(-3.0, 0.5, -1.2)
     c = compose(inverse(a), compose(a, b))
     assert abs(c.x - b.x) < 1e-9 and abs(c.y - b.y) < 1e-9 and abs(c.yaw - b.yaw) < 1e-9
+
+
+def _straight_then_bend(straight: float, radius: float) -> np.ndarray:
+    line = np.column_stack((np.arange(0.0, straight, 0.25), np.zeros(int(straight / 0.25))))
+    t = np.linspace(0.0, np.pi / 2, 60)
+    arc = np.column_stack((straight + radius * np.sin(t), radius * (1 - np.cos(t))))
+    return np.vstack((line, arc))
+
+
+def test_curvature_of_a_circle():
+    _, kappa = curvature(_straight_then_bend(0.25, 5.0))
+    assert np.allclose(np.median(kappa), 1 / 5.0, rtol=0.05)
+
+
+def test_straight_path_goes_full_speed():
+    path = np.column_stack((np.arange(0.0, 20.0, 0.25), np.zeros(80)))
+    assert target_speed(path, 5.0, 2.5, 1.2) == 5.0
+
+
+def test_bend_right_ahead_limits_speed():
+    v = target_speed(_straight_then_bend(0.25, 4.0), 5.0, 2.5, 1.2)
+    assert v < np.sqrt(2.5 * 4.0) + 0.6                 # about the corner speed (~3.2 m/s)
+
+
+def test_starts_slowing_before_the_bend():
+    near = target_speed(_straight_then_bend(3.0, 4.0), 5.0, 2.5, 1.2)
+    far = target_speed(_straight_then_bend(12.0, 4.0), 5.0, 2.5, 1.2)
+    corner = target_speed(_straight_then_bend(0.25, 4.0), 5.0, 2.5, 1.2)
+    assert corner < near < far                          # the closer the bend, the slower now

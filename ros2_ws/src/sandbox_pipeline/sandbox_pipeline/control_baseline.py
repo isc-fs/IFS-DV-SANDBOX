@@ -80,10 +80,7 @@ class ControlBaseline(Node):
         delta = math.atan(p("wheelbase") * kappa)
         steering = float(np.clip(delta / math.radians(p("max_steer_deg")), -1.0, 1.0))
 
-        # ---- longitudinal: P on speed ----
-        err = p("target_speed") - pose.vx
-        throttle = float(np.clip(p("kp_speed") * err, 0.0, 1.0))
-        brake = float(np.clip(-p("kp_speed") * err, 0.0, 1.0)) if err < -0.5 else 0.0
+        throttle, brake = self.longitudinal(body, pose.vx)
 
         # /control_command uses the car's convention, + = RIGHT (like IFSSIM and
         # IFS09-DV-PIPELINE). Pure pursuit gives + = left (y is left): flip it.
@@ -93,6 +90,14 @@ class ControlBaseline(Node):
         pt.header.stamp = self.pose.header.stamp
         pt.point.x, pt.point.y = float(target[0]), float(target[1])
         self.pub_target.publish(pt)
+
+    def longitudinal(self, path_body: np.ndarray, speed: float) -> tuple[float, float]:
+        """P controller towards one constant target speed -> (throttle, brake)."""
+        p = lambda name: self.get_parameter(name).value  # noqa: E731
+        err = p("target_speed") - speed
+        throttle = float(np.clip(p("kp_speed") * err, 0.0, 1.0))
+        brake = float(np.clip(-p("kp_speed") * err, 0.0, 1.0)) if err < -0.5 else 0.0
+        return throttle, brake
 
     @staticmethod
     def point_at_distance(path_body: np.ndarray, ld: float) -> np.ndarray:
